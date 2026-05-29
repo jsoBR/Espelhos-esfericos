@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Espelhos Esféricos</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+        .controls {
+            background-color: #fff;
+            padding: 15px 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        label {
+            font-weight: bold;
+            color: #34495e;
+        }
+        select, button {
+            padding: 8px 15px;
+            border-radius: 4px;
+            border: 1px solid #bdc3c7;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            transition: background 0.2s;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        canvas {
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+            cursor: grab;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+        .info {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #7f8c8d;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Formação de Imagens em Espelhos Esféricos</h1>
+    
+    <div class="controls">
+        <div>
+            <label for="mirrorType">Tipo de Espelho: </label>
+            <select id="mirrorType">
+                <option value="concave">Côncavo</option>
+                <option value="convex">Convexo</option>
+            </select>
+        </div>
+        <button id="generateBtn">Gerar Imagem</button>
+        <div class="info">Arraste a seta azul com o mouse para mudar a posição do objeto.</div>
+    </div>
+
+    <canvas id="mirrorCanvas" width="900" height="500"></canvas>
+
+    <script>
+        const canvas = document.getElementById('mirrorCanvas');
+        const ctx = canvas.getContext('2d');
+        const mirrorTypeSelect = document.getElementById('mirrorType');
+        const generateBtn = document.getElementById('generateBtn');
+
+        const originX = canvas.width / 2 + 100; 
+        const originY = canvas.height / 2;     
+        
+        let f = 150; 
+        let mirrorType = 'concave';
+        
+        let object = {
+            x: originX - 250, 
+            y: originY,
+            height: 80,       
+            isDragging: false
+        };
+
+        let isAnimating = false;
+        let animationProgress = 0;
+
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            if (Math.abs(mouseX - object.x) < 20 && mouseY <= originY && mouseY >= originY - object.height - 10) {
+                object.isDragging = true;
+                isAnimating = false; 
+                animationProgress = 0;
+                draw();
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (object.isDragging) {
+                const rect = canvas.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                
+                if (mouseX < originX - 5 && mouseX > 50) {
+                    object.x = mouseX;
+                    
+                    // Facilita o encaixe magnético perfeito sobre o foco do côncavo
+                    if (mirrorType === 'concave' && Math.abs(mouseX - (originX - f)) < 4) {
+                        object.x = originX - f;
+                    }
+                    draw();
+                }
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            object.isDragging = false;
+        });
+
+        mirrorTypeSelect.addEventListener('change', (e) => {
+            mirrorType = e.target.value;
+            isAnimating = false;
+            animationProgress = 0;
+            object.x = mirrorType === 'concave' ? originX - 250 : originX - 150;
+            draw();
+        });
+
+        generateBtn.addEventListener('click', () => {
+            if (isAnimating) return;
+            isAnimating = true;
+            animationProgress = 0;
+            animateRays();
+        });
+
+        function animateRays() {
+            if (!isAnimating) return;
+            if (animationProgress < 1) {
+                animationProgress += 0.02; 
+                draw();
+                requestAnimationFrame(animateRays);
+            } else {
+                animationProgress = 1;
+                draw();
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            let currentFocalLength = mirrorType === 'concave' ? -f : f; 
+            
+            let F_x = originX + currentFocalLength;
+            let C_x = originX + (2 * currentFocalLength);
+            let V_x = originX;
+
+            // Eixo Principal
+            ctx.strokeStyle = '#7f8c8d';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, originY);
+            ctx.lineTo(canvas.width, originY);
+            ctx.stroke();
+
+            // Espelho
+            ctx.strokeStyle = '#2c3e50';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            if (mirrorType === 'concave') {
+                ctx.arc(originX - f*2, originY, f*2, -0.4, 0.4, false);
+            } else {
+                ctx.arc(originX + f*2, originY, f*2, Math.PI - 0.4, Math.PI + 0.4, false);
+            }
+            ctx.stroke();
+
+            // Ranhuras traseiras do espelho
+            ctx.strokeStyle = '#bdc3c7';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for(let i = -80; i <= 80; i += 15) {
+                let offset = mirrorType === 'concave' ? 2 : -5;
+                ctx.moveTo(originX + offset, originY + i);
+                ctx.lineTo(originX + offset + (mirrorType === 'concave' ? 5 : -5), originY + i - 5);
+            }
+            ctx.stroke();
+
+            // Pontos Notáveis
+            drawPoint(V_x, originY, 'V');
+            drawPoint(F_x, originY, 'F');
+            drawPoint(C_x, originY, 'C');
+
+            // Desenha Objeto
+            drawArrow(object.x, originY, object.height, '#3498db');
+
+            // Cálculos Ópticos
+            let p = originX - object.x; 
+            let f_gauss = mirrorType === 'concave' ? f : -f; 
+            
+            let p_line = (p * f_gauss) / (p - f_gauss);
+            let A = -p_line / p;
+            let imageLengthX = originX - p_line;
+            let imageHeight = object.height * A;
+
+            if (isAnimating || animationProgress === 1) {
+                drawOptics(F_x, C_x, V_x, imageLengthX, imageHeight, p, p_line);
+            }
+        }
+
+        function drawPoint(x, y, label) {
+            ctx.fillStyle = '#2c3e50';
+            ctx.beginPath();
+            ctx.arc(x, y, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.font = 'bold 14px sans-serif';
+            ctx.fillText(label, x - 5, y + 20);
+        }
+
+        function drawArrow(x, y, height, color) {
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = 4;
+            
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x, y - height);
+            ctx.stroke();
+
+            let arrowHead = height > 0 ? -8 : 8;
+            ctx.beginPath();
+            ctx.moveTo(x, y - height);
+            ctx.lineTo(x - 6, y - height - arrowHead);
+            ctx.lineTo(x + 6, y - height - arrowHead);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        function drawOptics(F_x, C_x, V_x, imgX, imgH, p, p_line) {
+            let objTopY = originY - object.height;
+            let imgTopY = originY - imgH;
+            
+            // CASO ESPECIAL: Objeto exatamente em cima do Foco no Espelho Côncavo
+            if (mirrorType === 'concave' && Math.abs(p - f) < 1) {
+                // Ângulo baseado na geometria física do objeto e distância focal real
+                let angVértice = Math.atan2(originY - objTopY, V_x - object.x);
+
+                // Raio do Vértice (Refletido)
+                let destV_x = 0;
+                let destV_y = originY + (V_x - destV_x) * Math.tan(angVértice);
+                drawRaySequence(object.x, objTopY, V_x, originY, destV_x, destV_y, null, null, false);
+
+                // Raio Paralelo (Refletido forçando o paralelismo geométrico com o vértice)
+                let destP_x = 0;
+                let destP_y = objTopY + (V_x - destP_x) * Math.tan(angVértice);
+                drawRaySequence(object.x, objTopY, V_x, objTopY, destP_x, destP_y, null, null, false);
+                return;
+            }
+
+            let useAlternativeRays = (p < 35);
+
+            if (!useAlternativeRays) {
+                // --- MODO PADRÃO ---
+                let isVirtual = p_line < 0;
+
+                // RAIO 1: Paralelo -> Reflete pelo Foco
+                let inc1_x = V_x; 
+                let inc1_y = objTopY;
+                let dir1_x, dir1_y;
+                
+                if (mirrorType === 'concave') {
+                    dir1_x = imgX;
+                    dir1_y = imgTopY;
+                } else {
+                    dir1_x = 0; 
+                    dir1_y = inc1_y + (0 - inc1_x) * ((imgTopY - inc1_y) / (imgX - inc1_x)); 
+                }
+                drawRaySequence(object.x, objTopY, inc1_x, inc1_y, dir1_x, dir1_y, imgX, imgTopY, isVirtual);
+
+                // RAIO 2: Incide no Vértice
+                let dir2_x, dir2_y;
+                if (mirrorType === 'concave') {
+                    dir2_x = imgX;
+                    dir2_y = imgTopY;
+                } else {
+                    dir2_x = 0;
+                    dir2_y = originY + (originY - imgTopY) * (0 - V_x) / (imgX - V_x);
+                }
+                drawRaySequence(object.x, objTopY, V_x, originY, dir2_x, dir2_y, imgX, imgTopY, isVirtual);
+
+            } else {
+                // --- MODO DE PROXIMIDADE (Vértice + Centro) ---
+                let isVirtual = p_line < 0;
+
+                // RAIO A: Incide no Vértice
+                let dirA_x = mirrorType === 'concave' ? imgX : 0;
+                let dirA_y = mirrorType === 'concave' ? imgTopY : originY + (originY - imgTopY) * (0 - V_x) / (imgX - V_x);
+                drawRaySequence(object.x, objTopY, V_x, originY, dirA_x, dirA_y, imgX, imgTopY, isVirtual);
+
+                // RAIO B: Linha do Centro de Curvatura passando pelo topo do objeto
+                let incB_x = V_x; 
+                let incB_y = objTopY; 
+                let dirB_x = C_x;
+                let dirB_y = originY;
+                
+                drawRaySequence(object.x, objTopY, incB_x, incB_y, dirB_x, dirB_y, imgX, imgTopY, isVirtual);
+            }
+
+            // Exibe o vetor imagem graficamente ao fim da animação
+            if (animationProgress > 0.8) {
+                let imgColor = p_line < 0 ? '#2ecc71' : '#e74c3c';
+                drawArrow(imgX, originY, imgH, imgColor);
+            }
+        }
+
+        function drawRaySequence(startX, startY, incX, incY, refX, refY, targetX, targetY, isVirtual) {
+            ctx.lineWidth = 2;
+            
+            // 1. Desenho do Raio Incidente (Amarelo)
+            ctx.strokeStyle = '#f1c40f'; 
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            let currIncX = startX + (incX - startX) * Math.min(animationProgress * 2, 1);
+            let currIncY = startY + (incY - startY) * Math.min(animationProgress * 2, 1);
+            ctx.lineTo(currIncX, currIncY);
+            ctx.stroke();
+
+            // 2. Desenho do Raio Refletido
+            if (animationProgress > 0.5) {
+                let progressRef = Math.min((animationProgress - 0.5) * 2, 1);
+                
+                if (isVirtual) {
+                    // Imagens Virtuais: o raio real diverge para fora do espelho (região real)
+                    ctx.strokeStyle = '#e67e22'; 
+                    ctx.beginPath();
+                    ctx.moveTo(incX, incY);
+                    let dx = incX - targetX;
+                    let dy = incY - targetY;
+                    let currRefX = incX + dx * progressRef;
+                    let currRefY = incY + dy * progressRef;
+                    ctx.lineTo(currRefX, currRefY);
+                    ctx.stroke();
+
+                    // 3. Prolongamento Virtual: Apenas o traçado pontilhado em preto (atrás do espelho)
+                    if (progressRef > 0.5) {
+                        ctx.save();
+                        ctx.setLineDash([4, 4]); 
+                        ctx.strokeStyle = '#000000'; 
+                        ctx.beginPath();
+                        ctx.moveTo(incX, incY);
+                        
+                        let progressVirt = Math.min((animationProgress - 0.75) * 4, 1);
+                        if(progressVirt > 0) {
+                            let currVirtX = incX + (targetX - incX) * progressVirt;
+                            let currVirtY = incY + (targetY - incY) * progressVirt;
+                            ctx.lineTo(currVirtX, currVirtY);
+                            ctx.stroke();
+                        }
+                        ctx.restore();
+                    }
+                } else {
+                    // Imagens Reais ou Impróprias: o feixe segue convergindo/estendendo no espaço real
+                    ctx.strokeStyle = '#e67e22'; 
+                    ctx.beginPath();
+                    ctx.moveTo(incX, incY);
+                    let currRefX = incX + (refX - incX) * progressRef;
+                    let currRefY = incY + (refY - incY) * progressRef;
+                    ctx.lineTo(currRefX, currRefY);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        draw();
+    </script>
+</body>
+</html>
